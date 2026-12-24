@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitops-lab-repo
+  namespace: argocd
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gitops-lab-repo
+  template:
+    metadata:
+      labels:
+        app: gitops-lab-repo
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: git-http
+          image: gitops-lab-repo:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 2
+          resources:
+            requests:
+              cpu: 25m
+              memory: 24Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: repository
+              mountPath: /repos
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: repository
+          hostPath:
+            path: /gitops-lab-repos
+            type: Directory
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitops-lab-repo
+  namespace: argocd
+spec:
+  selector:
+    app: gitops-lab-repo
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gitops-lab-repo
+  namespace: argocd
+spec:
+  podSelector:
+    matchLabels:
+      app: gitops-lab-repo
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: argocd-repo-server
+      ports:
+        - protocol: TCP
+          port: 8080

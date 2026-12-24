@@ -43,11 +43,7 @@ jobs:
         run: ./tests/live.sh
       - name: Inspect failure
         if: failure()
-        run: |
-          kubectl --context kind-gitops-lab -n argocd get applications -o wide || true
-          kubectl --context kind-gitops-lab get pods,deployments -A || true
-          kubectl --context kind-gitops-lab -n argocd logs deployment/argocd-repo-server --tail=100 || true
-          docker logs --tail=100 gitops-lab-repo || true
+        run: ./scripts/diagnose.sh
       - name: Remove lab resources
         if: always()
         run: ./scripts/down.sh

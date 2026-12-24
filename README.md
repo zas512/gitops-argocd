@@ -28,9 +28,9 @@ On Windows use WSL with the Docker Desktop integration. Run the scripts from tha
 ./scripts/up.sh
 ```
 
-This creates a dedicated kind cluster named `gitops-lab`, two application namespaces and Argo CD v3.6.7. It seeds a local bare repository and a working clone in `.lab/`. The read-only Git HTTP container is attached to the kind network; it has no host port and refuses HTTP pushes. Push changes from the local working clone to the bare repository on disk.
+This creates a dedicated kind cluster named `gitops-lab`, two application namespaces and Argo CD v3.6.7. It seeds a local bare repository and a working clone in `.lab/`. The read-only Git HTTP service runs inside the kind cluster. Only the disposable `.lab/repos` directory is mounted read-only into the kind node and the Git pod; the app manifests are never copied to a second Git server. It has no host port, restricts ingress to Argo CD's repository server and refuses HTTP pushes. Push changes from the local working clone to the bare repository on disk.
 
-The script installs Argo CD, creates an AppProject scoped to the two application namespaces, then deploys both Kustomize overlays and waits for them to be healthy and synced. It refuses to adopt an existing cluster with the same name that was not created by this checkout.
+The script installs Argo CD, confirms its repo-server can resolve the local branch via the internal Kubernetes service, creates an AppProject scoped to the two application namespaces, then deploys both Kustomize overlays and waits for them to be healthy and synced. It refuses to adopt an existing cluster with the same name that was not created by this checkout.
 
 ```bash
 kubectl --context kind-gitops-lab -n argocd get applications
@@ -146,7 +146,7 @@ That remote must contain the same overlay layout. For a private source configure
 python3 scripts/render.py --repo https://github.com/your-org/your-manifests.git --revision main
 ```
 
-Add allowed resource kinds to the generated AppProject only if required. This template currently permits Deployments, Services and ConfigMaps in two namespaces, but not cluster-scoped resources. The lab has automatic sync and pruning enabled for both environments to demonstrate reconciliation. Review production changes separately and restrict who can merge into the tracked revision. In a real multi-tenant setup, also use authenticated Git hosting, protected branches, RBAC, TLS and namespace/network policies.
+Add allowed resource kinds to the generated AppProject only if required. This template currently permits Deployments, Services and ConfigMaps in two namespaces, but not cluster-scoped resources. For setup failures, run `./scripts/diagnose.sh` before removing the lab to see application conditions, controller and repo-server logs. The lab has automatic sync and pruning enabled for both environments to demonstrate reconciliation. Review production changes separately and restrict who can merge into the tracked revision. In a real multi-tenant setup, also use authenticated Git hosting, protected branches, RBAC, TLS and namespace/network policies.
 
 ## Checks
 
@@ -178,7 +178,7 @@ GitHub Actions runs the Git transport and Kustomize checks on pushes and pull re
 ./scripts/down.sh
 ```
 
-This removes only the lab's owned Git server container and kind cluster. Local Git history remains in `.lab/`; remove that directory manually only if you want to discard lab commits and start fresh.
+This removes the owned kind cluster, including the internal Git service. Local Git history remains in `.lab/`; remove that directory manually only if you want to discard lab commits and start fresh.
 
 ## References
 
