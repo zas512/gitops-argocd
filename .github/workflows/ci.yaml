@@ -1,0 +1,53 @@
+name: Verify GitOps lab
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    name: Git transport and Kustomize checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Check Git server and render both environments
+        run: ./scripts/check.sh
+
+  live-kind:
+    name: Local kind sync, drift and rollback
+    needs: static-checks
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Show local tooling versions
+        run: |
+          kind version
+          kubectl version --client
+          docker version
+      - name: Install Argo CD and sync initial applications
+        run: ./scripts/up.sh
+      - name: Check Git-driven deployment, environment isolation and recovery
+        run: ./tests/live.sh
+      - name: Inspect failure
+        if: failure()
+        run: |
+          kubectl --context kind-gitops-lab -n argocd get applications -o wide || true
+          kubectl --context kind-gitops-lab get pods,deployments -A || true
+          kubectl --context kind-gitops-lab -n argocd logs deployment/argocd-repo-server --tail=100 || true
+          docker logs --tail=100 gitops-lab-repo || true
+      - name: Remove lab resources
+        if: always()
+        run: ./scripts/down.sh
