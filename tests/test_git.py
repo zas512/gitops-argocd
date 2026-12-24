@@ -1,12 +1,14 @@
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
 from threading import Thread
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "repo-server"))
-from server import make_server
+from server import make_server, verify_backend
 
 
 def git(path, *args):
@@ -14,6 +16,13 @@ def git(path, *args):
 
 
 class GitTransportTest(unittest.TestCase):
+    def test_preflight_rejects_missing_cgi_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Git's real executable lookup now points at an empty directory.
+            with patch.dict(os.environ, {"GIT_EXEC_PATH": tmp}):
+                with self.assertRaisesRegex(RuntimeError, "Git CGI preflight failed"):
+                    verify_backend(Path(tmp))
+
     def test_clone_and_follow_new_commit(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

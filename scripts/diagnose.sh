@@ -10,4 +10,5 @@ k -n argocd get services,endpointslices,networkpolicies || true
 k -n argocd logs statefulset/argocd-application-controller --tail=150 || true
 k -n argocd logs deployment/argocd-repo-server --tail=150 || true
 k -n argocd logs deployment/gitops-lab-repo --tail=100 || true
+k -n argocd logs deployment/gitops-lab-repo --previous --tail=100 || true
 k get events -A --sort-by=.metadata.creationTimestamp | tail -60 || true
